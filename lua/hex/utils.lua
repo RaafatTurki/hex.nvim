@@ -8,9 +8,23 @@ function M.drop_undo_history()
 end
 
 function M.dump_to_hex(hex_dump_cmd)
+  -- The dump command reads the file directly. Filtering with %! also sends
+  -- the buffer to its unused stdin, which can fail with EPIPE on large files.
+  if vim.bo.modified then
+    vim.b.hex = false
+    vim.notify("Save changes before dumping the file to hex", vim.log.levels.WARN)
+    return
+  end
+  local dump = vim.fn.systemlist(hex_dump_cmd .. " " .. vim.fn.shellescape(vim.fn.expand("%:p")))
+  if vim.v.shell_error ~= 0 then
+    -- BufReadPre may have enabled the hex write hooks already.
+    vim.b.hex = false
+    vim.notify(table.concat(dump, "\n"), vim.log.levels.ERROR)
+    return
+  end
   vim.bo.bin = true
   vim.b['hex'] = true
-  vim.cmd([[%! ]] .. hex_dump_cmd .. " \"" .. vim.fn.expand('%:p') .. "\"")
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, dump)
   vim.b.hex_ft = vim.bo.ft
   vim.bo.ft = 'xxd'
   M.drop_undo_history()
